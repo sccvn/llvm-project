@@ -1,0 +1,57 @@
+@startuml state-llvm-codegen-pipeline
+title LLVM CodeGen — State Machine (Per-Function MachineFunction Lifecycle)
+
+[*] --> SelectionDAGBuilt : runOnFunction()\nSelectionDAGISel::runOnMachineFunction()
+
+state SelectionDAGBuilt {
+    note: DAGBuilder visits each BB\nconverting LLVM IR → SelectionDAG nodes\n(ISD::ADD, ISD::LOAD, ISD::BR, etc.)
+}
+
+SelectionDAGBuilt --> TypeLegalised : LegalizeTypes()\nPromote/Expand/Soften illegal types
+
+TypeLegalised --> DAGCombined1 : DAGCombiner pass 1\npeephole rewrites on legal types
+
+DAGCombined1 --> VectorLegalised : LegalizeVectors()\nScalarize/Widen/Split illegal vectors
+
+VectorLegalised --> OpLegalised : LegalizeOps()\nExpand/LibCall/Custom unsupported ops
+
+OpLegalised --> DAGCombined2 : DAGCombiner pass 2\npost-legalisation cleanup
+
+DAGCombined2 --> Scheduled : ScheduleDAG\n(list scheduling / ILP / fast)
+
+Scheduled --> InstrSelected : InstructionSelect()\nDAG nodes → MachineInstr (virtual regs)
+
+InstrSelected --> MachineCFGBuilt : Phi node lowering\nMachineBasicBlock CFG construction
+
+MachineCFGBuilt --> SSAOptimised : MachinePasses SSA:\nMachineCSE, MachineLICM,\nMachineSink, PeepholeOptimizer
+
+SSAOptimised --> RegisterAllocated : Register Allocation:\nLiveIntervals → RAGreedy/RAFast\nvirtual regs → physical regs
+
+RegisterAllocated --> SpillCodeInserted : Spiller: insert\nspill/reload MachineInstrs
+
+SpillCodeInserted --> VRegsRewritten : VirtRegRewriter:\nreplace all virtual regs with physical
+
+VRegsRewritten --> PrologEpilogInserted : PrologEpilogInserter:\nframe setup/teardown, callee-saves
+
+PrologEpilogInserted --> PostRAScheduled : PostRAScheduler:\ntarget-specific latency scheduling
+
+PostRAScheduled --> BranchRelaxed : BranchRelaxation:\npatch short branches that exceed range
+
+BranchRelaxed --> MCEmitted : AsmPrinter:\nMachineInstr → MCInst → MCStreamer\n→ ELF/COFF/MachO object
+
+MCEmitted --> [*]
+
+note right of RegisterAllocated
+  LiveIntervals: per virtual-reg
+  live range segments used by
+  RAGreedy for coalescing,
+  spill weight, interference graph
+end note
+
+note right of PrologEpilogInserted
+  FrameLowering.emitPrologue():
+  - adjust stack pointer
+  - save callee-saved registers
+  - set up frame pointer (if needed)
+end note
+@enduml

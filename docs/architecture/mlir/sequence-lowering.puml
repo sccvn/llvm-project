@@ -1,0 +1,59 @@
+@startuml sequence-mlir-lowering
+title MLIR: Linalg Matmul → LLVM IR Lowering Pipeline
+
+participant "Frontend\n(Flang/TF/etc.)" as fe
+participant "MLIRContext\n+ OpBuilder" as ctx
+participant "ModuleOp" as mod
+participant "PassManager" as pm
+participant "LinalgToLoops\nPass" as l2l
+participant "SCFToControlFlow\nPass" as s2cf
+participant "ArithToLLVM\nPass" as a2llvm
+participant "ConvertToLLVMPass" as c2llvm
+participant "LLVMDialect\nModule" as llvmd
+participant "mlir-translate\n→ LLVM IR" as translate
+participant "LLVM PassManager\n+ CodeGen" as llvmbe
+
+fe -> ctx : MLIRContext::loadDialect<LinalgDialect, ...>()
+fe -> ctx : OpBuilder::create<linalg::MatmulOp>(...)
+ctx -> mod : insert MatmulOp into ModuleOp
+
+mod -> pm : pm.run(module)
+activate pm
+
+pm -> l2l : LinalgToLoopsPass::runOnOperation()
+activate l2l
+l2l -> mod : pattern rewrite:\nlinalg.matmul → scf.for + linalg.yield
+l2l --> pm : success
+deactivate l2l
+
+pm -> s2cf : SCFToControlFlowPass::runOnOperation()
+activate s2cf
+s2cf -> mod : scf.for → cf.br + cf.cond_br\nscf.if → cf.cond_br
+s2cf --> pm : success
+deactivate s2cf
+
+pm -> a2llvm : ArithToLLVMConversionPass
+activate a2llvm
+a2llvm -> mod : arith.addf → llvm.fadd\narith.mulf → llvm.fmul
+a2llvm --> pm : success
+deactivate a2llvm
+
+pm -> c2llvm : ConvertFuncToLLVMPass\nConvertMemRefToLLVMPass\nConvertCFToLLVMPass
+activate c2llvm
+c2llvm -> mod : func.func → llvm.func\nmemref → llvm.ptr + GEPs\ncf.br → llvm.br
+c2llvm -> llvmd : Fully lowered to LLVMDialect
+c2llvm --> pm : success
+deactivate c2llvm
+
+pm --> mod : All passes complete
+deactivate pm
+
+mod -> translate : mlir-translate --mlir-to-llvmir
+activate translate
+translate -> translate : translateModuleToLLVMIR()\nMLIRContext → llvm::Module
+translate --> llvmbe : llvm::Module
+deactivate translate
+
+llvmbe -> llvmbe : opt -O3 (vectorise, inline, etc.)
+llvmbe -> llvmbe : llc → assembly / object file
+@enduml

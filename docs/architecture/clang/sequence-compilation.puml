@@ -1,0 +1,73 @@
+@startuml sequence-clang-compilation
+title Clang: Source File → LLVM IR (Full Compilation Flow)
+
+participant "Developer\n(CLI)" as dev
+participant "Driver" as drv
+participant "CompilerInstance\n(Frontend)" as ci
+participant "Preprocessor\n+ Lexer" as pp
+participant "Parser" as par
+participant "Sema" as sema
+participant "ASTContext" as astctx
+participant "CodeGenModule\n(clang CodeGen)" as cgm
+participant "IRBuilder\n(LLVM IR)" as irb
+participant "PassManager\n(LLVM opt)" as pm
+participant "TargetMachine\n(LLVM CodeGen)" as tm
+
+dev -> drv : clang -O2 -c foo.cpp -o foo.o
+activate drv
+drv -> drv : ParseArgStrings()\nSelectToolChain()\nBuildCompilationJobs()
+drv -> ci : ExecuteCC1Tool()\ncc1 -emit-obj
+activate ci
+
+ci -> pp : CreatePreprocessor()
+activate pp
+pp -> pp : InitializeBuiltins()\nLoadHeaderSearchOptions()
+ci -> par : CreateParser(Preprocessor, Sema)
+activate par
+ci -> sema : CreateSema(TUKind, ASTConsumer)
+activate sema
+
+ci -> cgm : CreateCodeGenAction() → CodeGenConsumer
+activate cgm
+
+par -> pp : ConsumeToken() loop
+pp --> par : Token stream
+par -> sema : ActOnStartOfTranslationUnit()
+par -> sema : ActOnDeclaration(Decl*)
+activate sema
+sema -> astctx : CreateDecl / CreateType
+astctx --> sema : Decl* / Type*
+sema -> sema : CheckDeclInitializer()\nResolveOverload()
+sema --> par : Typed AST node
+deactivate sema
+
+par -> cgm : HandleTopLevelDecl(DeclGroupRef)
+activate cgm
+cgm -> cgm : EmitTopLevelDecl()
+cgm -> irb : CreateFunction()\nCreateBasicBlock()
+irb --> cgm : Function* / BasicBlock*
+cgm -> irb : CreateStore() / CreateLoad()\nCreateCall() / CreateBr()
+cgm --> par : (IR emitted)
+deactivate cgm
+
+par -> sema : ActOnEndOfTranslationUnit()
+par --> ci : ParseAST() complete
+deactivate par
+
+ci -> pm : RunOptimizationPipeline(Module)
+activate pm
+pm -> pm : PassBuilder::buildPerModuleDefaultPipeline(O2)\n→ InlinerPass, InstCombine, GVN,\n   SLPVectorizer, LoopVectorize
+pm --> ci : Optimised Module*
+deactivate pm
+
+ci -> tm : addPassesToEmitFile(obj stream)
+activate tm
+tm -> tm : InstructionSelect → RegAlloc\n→ PrologEpilogue → AsmPrint
+tm --> ci : foo.o written
+deactivate tm
+
+ci --> drv : success
+deactivate ci
+drv --> dev : foo.o
+deactivate drv
+@enduml

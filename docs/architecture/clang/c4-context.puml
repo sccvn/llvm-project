@@ -1,0 +1,26 @@
+@startuml clang-c4-context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+title Clang Frontend — System Context Diagram
+
+Person(dev, "C/C++/ObjC Developer", "Writes source code compiled by clang")
+Person(tool_dev, "Tooling Developer", "Builds refactoring tools, linters,\nstatic analysers with libTooling")
+
+System(clang, "Clang", "C/C++/Objective-C/CUDA/HIP\ncompiler frontend and tooling library")
+
+System_Ext(llvm_core, "LLVM Core", "IR, PassManager, CodeGen —\nreceives LLVM IR from Clang CodeGen")
+System_Ext(lldb, "LLDB", "Reads debug info produced by\nClang via -g flag")
+System_Ext(clang_tidy, "clang-tidy / clangd", "Uses libASTMatchers and\nlibTooling for analysis and IDE features")
+System_Ext(clang_tools_extra, "clang-tools-extra", "clang-format, clang-move,\nclang-doc, include-cleaner")
+System_Ext(linker, "Linker (LLD/ld)", "Receives object files output\nby Clang/LLVM MC layer")
+
+Rel(dev, clang, "Invokes: clang -O2 -c foo.cpp")
+Rel(tool_dev, clang, "Links against libclang / libTooling")
+Rel(clang, llvm_core, "Emits LLVM IR; triggers opt + codegen")
+Rel(clang, lldb, "Embeds DWARF info in object files")
+Rel(clang, linker, "Passes -o object files")
+Rel(clang_tidy, clang, "Uses AST matchers on parsed AST")
+Rel(clang_tools_extra, clang, "Uses libTooling & Rewriter APIs")
+
+SHOW_LEGEND()
+@enduml

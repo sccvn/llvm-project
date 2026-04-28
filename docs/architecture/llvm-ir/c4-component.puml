@@ -1,0 +1,69 @@
+@startuml llvm-ir-c4-component
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title LLVM IR Library — Component Diagram
+
+Container_Boundary(ir, "llvm/IR") {
+
+    Component(value, "Value", "Base class",
+        "Root of LLVM IR type hierarchy.\nHolds a Type*, use-def list,\nname, and SubclassID for classof().")
+
+    Component(user, "User", "extends Value",
+        "Value that holds operands (Uses).\nBase for Instructions and Constants.\nManages Use lists for operand tracking.")
+
+    Component(instruction, "Instruction", "extends User",
+        "Single IR instruction inside a BasicBlock.\nHolds opcode, debug location, metadata.\nSubclasses: BinaryOperator, CallInst, etc.")
+
+    Component(basic_block, "BasicBlock", "extends Value",
+        "Sequence of Instructions ending with a\nterminator. Holds predecessor/successor\nlinks forming the CFG.")
+
+    Component(function, "Function", "extends GlobalValue",
+        "Contains an ArgumentList and a list of\nBasicBlocks. Owns the CFG of one function.\nLinked into Module via SymbolTable.")
+
+    Component(module, "Module", "Top-level container",
+        "Holds GlobalVariables, Functions, Aliases,\nIFuncs, NamedMetadata, DataLayout,\nModuleIdentifier, and LLVMContext ref.")
+
+    Component(type_sys, "Type System", "Singleton per LLVMContext",
+        "IntegerType, PointerType, FunctionType,\nStructType, ArrayType, VectorType, etc.\nTypes are uniqued inside LLVMContext.")
+
+    Component(constants, "Constants", "extends User",
+        "ConstantInt, ConstantFP, ConstantArray,\nGlobalValue, UndefValue, PoisonValue.\nUniqued per LLVMContext.")
+
+    Component(metadata, "Metadata", "IR side-channel",
+        "MDNode, MDString, MDTuple, DINode hierarchy.\nAttached via Instruction::setMetadata().\nUsed for debug info, prof, tbaa, range.")
+
+    Component(ctx, "LLVMContext", "Thread-local state",
+        "Owns Type uniquing tables, MDNode\ncaches, DiagnosticHandler, and\nother per-context singletons.")
+
+    Component(irbuilder, "IRBuilder<>", "Builder facade",
+        "Fluent API for constructing Instructions.\nTemplated on folder strategy.\nManages insertion point + debug location.")
+
+    Component(pass_infra, "PassManager / AnalysisManager", "Pass infrastructure",
+        "ModuleAnalysisManager, FunctionAnalysisManager.\nCaches analyses, tracks invalidations,\nProvides proxy adaptors across IR levels.")
+
+    Component(use_def, "Use / UseList", "Operand tracking",
+        "Doubly-linked list of Use objects per Value.\nAllows O(1) RAUW (replaceAllUsesWith).\nIntrusive list embedded in Instructions.")
+
+    Component(verifier, "Verifier", "Correctness checker",
+        "Walks IR asserting invariants: type safety,\nCFG terminator rules, dominator properties,\ndebug info well-formedness.")
+}
+
+Rel(irbuilder, basic_block, "Inserts Instructions into")
+Rel(irbuilder, constants, "Creates constant operands")
+Rel(instruction, use_def, "Tracks operands via Uses")
+Rel(instruction, metadata, "Carries metadata attachments")
+Rel(user, value, "inherits; holds Use[] array")
+Rel(instruction, user, "inherits")
+Rel(basic_block, instruction, "Owns intrusive ilist of")
+Rel(function, basic_block, "Owns ilist of")
+Rel(function, type_sys, "References FunctionType via")
+Rel(module, function, "Owns SymbolTableList of")
+Rel(module, ctx, "Holds reference to")
+Rel(type_sys, ctx, "Uniqued inside")
+Rel(constants, ctx, "Cached inside")
+Rel(metadata, ctx, "MDNodes uniqued inside")
+Rel(pass_infra, verifier, "Runs verifier pass")
+Rel(pass_infra, module, "Walks IR hierarchy")
+
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,174 @@
+@startuml erd-llvm-debug-info
+title LLVM DebugInfo — Entity Relationship Diagram
+
+entity "DICompileUnit" as cu {
+    * id : MDNodeID
+    --
+    language : dwarf::SourceLanguage
+    file : DIFile*
+    producer : MDString*
+    isOptimized : bool
+    runtimeVersion : uint
+    emissionKind : EmissionKind
+    enums : DICompositeTypeArray
+    retainedTypes : DITypeRefArray
+    globals : DIGlobalVariableExpressionArray
+    subprograms : DISubprogramArray
+}
+
+entity "DIFile" as file {
+    * id : MDNodeID
+    --
+    filename : MDString*
+    directory : MDString*
+    checksumKind : ChecksumKind
+    checksum : MDString*
+}
+
+entity "DISubprogram" as sp {
+    * id : MDNodeID
+    --
+    name : MDString*
+    linkageName : MDString*
+    scope : DIScope*
+    file : DIFile*
+    line : unsigned
+    type : DISubroutineType*
+    isDefinition : bool
+    scopeLine : unsigned
+    virtuality : unsigned
+    virtualIndex : unsigned
+    flags : DIFlags
+    isOptimized : bool
+    unit : DICompileUnit*
+    variables : DILocalVariableArray
+    retainedNodes : MDNodeArray
+}
+
+entity "DILexicalBlock" as lb {
+    * id : MDNodeID
+    --
+    scope : DIScope*
+    file : DIFile*
+    line : unsigned
+    column : unsigned
+}
+
+entity "DILocalVariable" as lv {
+    * id : MDNodeID
+    --
+    name : MDString*
+    scope : DIScope*
+    file : DIFile*
+    line : unsigned
+    type : DIType*
+    arg : unsigned
+    flags : DIFlags
+    alignInBits : uint32_t
+}
+
+entity "DIGlobalVariable" as gv {
+    * id : MDNodeID
+    --
+    name : MDString*
+    linkageName : MDString*
+    scope : DIScope*
+    file : DIFile*
+    line : unsigned
+    type : DIType*
+    isLocalToUnit : bool
+    isDefinition : bool
+}
+
+entity "DIType" as dtype {
+    * id : MDNodeID
+    --
+    name : MDString*
+    scope : DIScope*
+    file : DIFile*
+    line : unsigned
+    sizeInBits : uint64_t
+    alignInBits : uint32_t
+    offsetInBits : uint64_t
+    flags : DIFlags
+}
+
+entity "DIBasicType" as bt {
+    --
+    encoding : unsigned
+    <<extends DIType>>
+}
+
+entity "DICompositeType" as ct {
+    --
+    elements : DINodeArray
+    vtableHolder : DIType*
+    templateParams : MDTuple*
+    identifier : MDString*
+    <<extends DIType>>
+}
+
+entity "DIDerivedType" as dt {
+    --
+    baseType : DIType*
+    <<extends DIType>>
+    note: pointer, reference,\ntypedef, const, member
+}
+
+entity "DISubroutineType" as srt {
+    --
+    types : DITypeRefArray
+    <<extends DIType>>
+}
+
+entity "DIExpression" as dexpr {
+    * id : MDNodeID
+    --
+    elements : uint64_t[]
+    note: DWARF expression opcodes\ne.g. DW_OP_deref, DW_OP_plus
+}
+
+entity "DILocation" as dloc {
+    * id : MDNodeID
+    --
+    line : unsigned
+    column : unsigned
+    scope : DIScope*
+    inlinedAt : DILocation*
+}
+
+cu }o--o{ sp : subprograms
+cu ||--o{ file : references
+cu }o--o{ gv : globalVariables
+
+sp ||--|{ file : file
+sp ||--|{ cu : unit
+sp }o--o{ lv : variables
+sp ||--o| DISubroutineType : type
+
+lb }|--|| sp : scope (or another LB)
+lv }|--|| lb : scope (or SP)
+lv }|--|| dtype : type
+
+gv }|--|| dtype : type
+gv }|--|| dexpr : expression
+
+dtype <|-- bt
+dtype <|-- ct
+dtype <|-- dt
+dtype <|-- srt
+
+ct }o--o{ dtype : elements
+dt ||--o| dtype : baseType
+
+dloc }|--|| sp : scope (DIScope)
+dloc }o--o| dloc : inlinedAt
+
+note bottom of DIExpression
+  Attached to
+  DbgVariableRecord (new)
+  or llvm.dbg.value intrinsic
+  to locate variables in memory
+  or registers at runtime.
+end note
+@enduml

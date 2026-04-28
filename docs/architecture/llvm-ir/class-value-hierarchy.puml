@@ -1,0 +1,158 @@
+@startuml class-llvm-ir-value-hierarchy
+title LLVM IR — Value Hierarchy (Simplified Class Diagram)
+
+skinparam classAttributeIconSize 0
+
+abstract class Value {
+    # SubclassID : unsigned
+    # VTy : Type*
+    # UseList : Use*
+    + getType() : Type*
+    + getName() : StringRef
+    + replaceAllUsesWith(Value*)
+    + users() : iterator_range<use_iterator>
+    + {static} classof(Value*) : bool
+}
+
+abstract class User {
+    # NumOperands : unsigned
+    + getOperand(i) : Value*
+    + setOperand(i, Value*)
+    + operands() : op_range
+}
+
+abstract class Constant {
+    + isNullValue() : bool
+    + isAllOnesValue() : bool
+}
+
+class ConstantInt {
+    - Val : APInt
+    + getValue() : APInt const&
+    + getSExtValue() : int64_t
+    + getZExtValue() : uint64_t
+    + {static} get(Type*, APInt) : ConstantInt*
+}
+
+class ConstantFP {
+    - Val : APFloat
+    + getValue() : APFloat const&
+    + {static} get(Type*, APFloat) : ConstantFP*
+}
+
+class GlobalValue {
+    # Linkage : LinkageTypes
+    # Visibility : VisibilityTypes
+    + getLinkage() : LinkageTypes
+    + getParent() : Module*
+}
+
+class GlobalVariable {
+    - isConstantGlobal : bool
+    - InitVal : Constant*
+    + getInitializer() : Constant*
+    + isConstant() : bool
+}
+
+class Function {
+    - BasicBlocks : ilist<BasicBlock>
+    - ArgumentList : ilist<Argument>
+    - FnType : FunctionType*
+    + getEntryBlock() : BasicBlock&
+    + args() : iterator_range
+    + addFnAttr(Attribute)
+    + getSubprogram() : DISubprogram*
+}
+
+class Argument {
+    - Parent : Function*
+    - ArgNo : unsigned
+    + getArgNo() : unsigned
+    + getParent() : Function*
+}
+
+abstract class Instruction {
+    # Parent : BasicBlock*
+    # DbgLoc : DebugLoc
+    + getOpcode() : unsigned
+    + getParent() : BasicBlock*
+    + getDebugLoc() : DebugLoc
+    + getMetadata(kind) : MDNode*
+    + moveBefore(Instruction*)
+    + eraseFromParent()
+}
+
+class BasicBlock {
+    - InstList : ilist<Instruction>
+    - Parent : Function*
+    + getTerminator() : Instruction*
+    + getSinglePredecessor() : BasicBlock*
+    + predecessors() : pred_range
+    + successors() : succ_range
+    + getParent() : Function*
+}
+
+class BinaryOperator {
+    + {static} Create(Opcode, V1, V2) : BinaryOperator*
+    + getOpcode() : BinaryOps
+}
+
+class CallInst {
+    - FTy : FunctionType*
+    + getCalledFunction() : Function*
+    + arg_size() : unsigned
+    + getArgOperand(i) : Value*
+    + isMustTailCall() : bool
+}
+
+class BranchInst {
+    + isConditional() : bool
+    + getCondition() : Value*
+    + getSuccessor(i) : BasicBlock*
+}
+
+class PHINode {
+    + addIncoming(Value*, BasicBlock*)
+    + getIncomingValueForBlock(BB) : Value*
+    + getNumIncomingValues() : unsigned
+}
+
+class AllocaInst {
+    + getAllocatedType() : Type*
+    + isStaticAlloca() : bool
+}
+
+Value <|-- User
+User <|-- Constant
+User <|-- Instruction
+Constant <|-- ConstantInt
+Constant <|-- ConstantFP
+Constant <|-- GlobalValue
+GlobalValue <|-- GlobalVariable
+GlobalValue <|-- Function
+Value <|-- BasicBlock
+Value <|-- Argument
+Instruction <|-- BinaryOperator
+Instruction <|-- CallInst
+Instruction <|-- BranchInst
+Instruction <|-- PHINode
+Instruction <|-- AllocaInst
+
+Function "1" *-- "0..*" BasicBlock : owns ilist
+Function "1" *-- "0..*" Argument : owns ilist
+BasicBlock "1" *-- "1..*" Instruction : owns ilist
+
+note right of Value
+  classof() enables safe
+  RTTI-free downcasting via
+  llvm::isa<>, llvm::cast<>,
+  llvm::dyn_cast<>
+end note
+
+note bottom of PHINode
+  Used for SSA form:
+  each variable defined once,
+  PHINode merges control-flow
+  paths at join points
+end note
+@enduml

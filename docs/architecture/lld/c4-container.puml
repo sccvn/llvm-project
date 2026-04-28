@@ -1,0 +1,41 @@
+@startuml lld-c4-container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title LLD Linker — Container Diagram
+
+Person(user, "Build System / Developer")
+System_Ext(compiler, "Clang / LLVM CodeGen", "Produces ELF/COFF/MachO/Wasm objects")
+System_Ext(lto_sys, "LLVM LTO", "Provides ThinLTO/Full-LTO summaries")
+
+System_Boundary(lld_sys, "LLD") {
+
+    Container(elf, "lld/ELF", "C++ Library",
+        "ELF linker: Symbol resolution, section\nmerging, relocation processing, DWARF\nsection handling, partition splitting.")
+
+    Container(coff, "lld/COFF", "C++ Library",
+        "COFF/PE-COFF linker for Windows:\nImport libraries, /DEF file handling,\nSEH, PDB generation via llvm/DebugInfo.")
+
+    Container(macho, "lld/MachO", "C++ Library",
+        "Mach-O linker for macOS/iOS:\ndylib/bundle linking, ObjC sections,\ncode signing, universal binaries.")
+
+    Container(wasm, "lld/wasm", "C++ Library",
+        "WebAssembly linker:\nWasm module merging, import/export\ntable construction, bulk memory.")
+
+    Container(common, "lld/Common", "C++ Library",
+        "Shared utilities: Args, ErrorHandler,\nFilesystem, Strings, Version,\nTargetOptionsCommandFlags.")
+}
+
+Rel(user, elf, "ld.lld --target=elf *.o")
+Rel(user, coff, "lld-link *.obj")
+Rel(user, macho, "ld64.lld *.o")
+Rel(user, wasm, "wasm-ld *.wasm.o")
+Rel(compiler, elf, "Provides ELF object files")
+Rel(compiler, coff, "Provides COFF object files")
+Rel(lto_sys, elf, "ThinLTO: provides optimized bitcodes")
+Rel(elf, common, "Uses shared error/arg utilities")
+Rel(coff, common, "Uses shared error/arg utilities")
+Rel(macho, common, "Uses shared error/arg utilities")
+Rel(wasm, common, "Uses shared error/arg utilities")
+
+SHOW_LEGEND()
+@enduml

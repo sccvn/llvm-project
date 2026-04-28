@@ -1,0 +1,67 @@
+@startuml clang-c4-container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title Clang Frontend — Container Diagram
+
+Person(user, "Developer / Tool")
+
+System_Boundary(clang_sys, "Clang") {
+
+    Container(driver, "clang/lib/Driver", "C++ Library",
+        "Parses command-line flags, constructs\nCompilation job graph, selects ToolChain,\nforks cc1 processes or links internally.")
+
+    Container(lex, "clang/lib/Lex", "C++ Library",
+        "Lexer: tokenises source into Token stream.\nPreprocessor: macro expansion, #include,\nconditions. SourceManager: file+location.")
+
+    Container(parse, "clang/lib/Parse", "C++ Library",
+        "Recursive-descent parser. Consumes Token\nstream, calls Sema for semantic actions,\nbuilds AST nodes via ASTContext.")
+
+    Container(sema, "clang/lib/Sema", "C++ Library",
+        "Semantic analysis: type checking,\noverload resolution, template instantiation,\nname lookup, implicit conversions.")
+
+    Container(ast, "clang/lib/AST", "C++ Library",
+        "AST node types: Decl, Stmt, Expr, Type.\nASTContext: owns all AST memory.\nASTMatcher framework for query.")
+
+    Container(codegen_cl, "clang/lib/CodeGen", "C++ Library",
+        "Converts clang AST → LLVM IR.\nCodeGenModule, CodeGenFunction,\nCGDebugInfo, ABI lowering.")
+
+    Container(sema_analysis, "clang/lib/Analysis", "C++ Library",
+        "CFG construction over Stmt/Decl,\nLiveness, UninitializedValues,\nCalledOnceCheck, ThreadSafety.")
+
+    Container(static_analyzer, "clang/lib/StaticAnalyzer", "C++ Library",
+        "Clang Static Analyzer (CSA):\nsymbolic execution engine, checkers\n(alpha, core, unix, osx, cplusplus).")
+
+    Container(tooling, "clang/lib/Tooling", "C++ Library",
+        "libTooling: CompilationDatabase,\nClangTool, RefactoringTool,\nRewriter, AST consumers pipeline.")
+
+    Container(format, "clang/lib/Format", "C++ Library",
+        "clang-format: token-based formatter.\nFormatStyle, TokenAnalyzer,\ncontinuation indenter, alignment.")
+
+    Container(serialization, "clang/lib/Serialization", "C++ Library",
+        "PCH / Module serialization:\nASTWriter, ASTReader, Global\nModule Index for modules.")
+
+    Container(frontend, "clang/lib/Frontend", "C++ Library",
+        "CompilerInstance: wires together\nall subsystems. FrontendActions:\nEmitObjAction, SyntaxOnlyAction, etc.")
+}
+
+System_Ext(llvm_ir, "LLVM IR + PassMgr", "Receives IR from CodeGen,\nruns optimisation pipeline")
+
+Rel(user, driver, "Invokes clang binary")
+Rel(driver, frontend, "Creates CompilerInstance")
+Rel(frontend, lex, "Creates Preprocessor + Lexer")
+Rel(frontend, parse, "Creates Parser")
+Rel(frontend, sema, "Creates Sema")
+Rel(frontend, codegen_cl, "Attaches CodeGenAction")
+Rel(lex, parse, "Feeds Token stream")
+Rel(parse, sema, "Calls Sema action callbacks")
+Rel(parse, ast, "Creates AST nodes via ASTContext")
+Rel(sema, ast, "Populates Decl/Type/Expr")
+Rel(ast, sema_analysis, "Builds per-function CFG")
+Rel(ast, static_analyzer, "Symbolic execution over AST CFG")
+Rel(codegen_cl, llvm_ir, "Emits LLVM Module")
+Rel(tooling, ast, "Traverses via RecursiveASTVisitor")
+Rel(frontend, serialization, "Reads/writes PCH modules")
+Rel(frontend, format, "Formats via FormatAction")
+
+SHOW_LEGEND()
+@enduml

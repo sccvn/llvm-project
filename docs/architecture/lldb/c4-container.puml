@@ -1,0 +1,57 @@
+@startuml lldb-c4-container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title LLDB Debugger — Container Diagram
+
+Person(user, "Developer / IDE")
+System_Ext(process, "Debuggee Process", "Target program being debugged")
+System_Ext(clang_fe, "Clang/LLVM", "Compiles program with -g;\nemits DWARF debug info")
+
+System_Boundary(lldb_sys, "LLDB") {
+
+    Container(api, "lldb/source/API", "C++ / Python / SB API",
+        "Public scripting bridge: SBDebugger,\nSBTarget, SBProcess, SBThread,\nSBFrame, SBValue. Python/Lua wrappers.")
+
+    Container(interpreter, "lldb/source/Interpreter", "C++ Library",
+        "CommandInterpreter: parses user\ncommands, routes to CommandObject\nhandlers. REPL-like interaction loop.")
+
+    Container(target_lib, "lldb/source/Target", "C++ Library",
+        "Target: owns Process, Modules, Breakpoints.\nProcess: abstract OS process interface.\nThread, StackFrame, RegisterContext.")
+
+    Container(plugins, "lldb/source/Plugins", "C++ Plugins",
+        "Process plugins: gdb-remote, elf-core,\nObjectFile plugins: ELF, MachO, COFF,\nSymbolFile: DWARF, PDB, NativePDB.")
+
+    Container(symbol, "lldb/source/Symbol", "C++ Library",
+        "SymbolContext, CompileUnit, Function,\nBlock, Variable, Type, LineTable.\nUnified symbol abstraction layer.")
+
+    Container(expression, "lldb/source/Expression", "C++ Library",
+        "ClangUserExpression: JIT-compiles\nC++ expressions via Clang/LLVM.\nDWARFExpression evaluator.")
+
+    Container(breakpoint, "lldb/source/Breakpoint", "C++ Library",
+        "BreakpointLocation, BreakpointSite,\nWatchpoint. Resolves symbolic to\naddress breakpoints on module load.")
+
+    Container(core, "lldb/source/Core", "C++ Library",
+        "Broadcaster/Listener event model,\nPluginManager, Debugger singleton,\nValueObject, Communication.")
+
+    Container(data_fmt, "lldb/source/DataFormatters", "C++ Library",
+        "TypeSummary, TypeSynthetic providers.\nSBData formatters for STL, CF types.\nPython-extensible formatter chain.")
+
+    Container(host, "lldb/source/Host", "Platform Abstraction",
+        "File, Pipe, Socket, Terminal, XML.\nOS-specific: POSIX, macOS, Windows.\nNativeProcessProtocol.")
+}
+
+Rel(user, api, "Uses SBDebugger API or CLI")
+Rel(api, interpreter, "Routes commands")
+Rel(interpreter, target_lib, "Controls Target/Process")
+Rel(target_lib, plugins, "Delegates to ProcessPlugin")
+Rel(plugins, process, "ptrace / gdb-remote / core read")
+Rel(plugins, symbol, "Parses DWARF/PDB via SymbolFile plugins")
+Rel(symbol, expression, "Provides type info for expr eval")
+Rel(expression, clang_fe, "JIT-compiles via embedded Clang")
+Rel(target_lib, breakpoint, "Registers breakpoints")
+Rel(core, target_lib, "Broadcasts stop/run events")
+Rel(target_lib, data_fmt, "Formats ValueObjects for display")
+Rel(host, target_lib, "OS I/O primitives")
+
+SHOW_LEGEND()
+@enduml

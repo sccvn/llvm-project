@@ -1,0 +1,79 @@
+@startuml sequence-lldb-debug-session
+title LLDB: Debug Session — Breakpoint Hit & Variable Inspection
+
+actor "Developer\n(CLI/IDE)" as dev
+participant "CommandInterpreter" as ci
+participant "Target" as tgt
+participant "Process\n(gdb-remote plugin)" as proc
+participant "GDBRemoteCommunication\nClient" as gdb
+participant "Debuggee\n(stub/gdbserver)" as stub
+participant "BreakpointResolver" as bpr
+participant "StackFrame" as sf
+participant "ClangUserExpression" as expr
+participant "SymbolFile\n(DWARF)" as sym
+
+dev -> ci : "b main.cpp:42"
+activate ci
+ci -> tgt : CreateBreakpoint(FileSpec, line=42)
+activate tgt
+tgt -> bpr : ResolveBreakpointInModules()
+activate bpr
+bpr -> sym : FindLineRange(FileSpec, line=42)
+activate sym
+sym --> bpr : AddressRange
+deactivate sym
+bpr -> tgt : BreakpointLocation(addr=0x401234)
+deactivate bpr
+tgt -> proc : EnableBreakpointSite(0x401234)
+activate proc
+proc -> gdb : WriteMemory(0x401234, INT3)
+gdb -> stub : $Z0,401234,1#xx
+stub --> gdb : $OK#00
+proc --> tgt : BreakpointSite enabled
+deactivate proc
+tgt --> ci : Breakpoint 1 set
+ci --> dev : "Breakpoint 1: where = main.cpp:42"
+deactivate tgt
+
+dev -> ci : "run"
+ci -> proc : Launch(args)
+proc -> gdb : $vRun#xx
+gdb -> stub : start process
+stub --> gdb : $T05 thread:1 #xx  (SIGTRAP at BP)
+gdb --> proc : StopReply (breakpoint hit)
+proc -> tgt : BroadcastEvent(eEventIDStopped)
+tgt -> ci : HandleProcessEvent
+ci --> dev : "Process stopped at main.cpp:42"
+deactivate ci
+
+dev -> ci : "frame variable x"
+activate ci
+ci -> tgt : GetSelectedThread().GetSelectedFrame()
+tgt --> ci : StackFrame*
+ci -> sf : GetValueObjectForFrameVariable("x", scope)
+activate sf
+sf -> sym : FindVariableInScope("x", DWARFContext)
+sym --> sf : Variable* (type: int, addr: DW_OP_fbreg -8)
+sf -> proc : ReadMemory(DW_OP_eval(fbreg-8), 4 bytes)
+proc -> gdb : $m<addr>,4#xx
+gdb -> stub : read memory
+stub --> gdb : $<4 bytes>#xx
+proc --> sf : value bytes
+sf --> ci : ValueObject (x = 42)
+deactivate sf
+ci --> dev : "(int) x = 42"
+deactivate ci
+
+dev -> ci : "expr x * 2"
+activate ci
+ci -> expr : Evaluate("x * 2", ExecutionContext)
+activate expr
+expr -> expr : ClangExpressionParser::Parse()\n→ Clang AST → LLVM IR
+expr -> proc : JIT-compile & inject into process
+proc -> stub : WriteMemory + call stub
+stub --> proc : return value
+expr --> ci : ValueObject (84)
+deactivate expr
+ci --> dev : "(int) $0 = 84"
+deactivate ci
+@enduml

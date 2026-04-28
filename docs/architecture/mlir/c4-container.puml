@@ -1,0 +1,56 @@
+@startuml mlir-c4-container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+title MLIR — Container Diagram
+
+Person(user, "Compiler / Dialect Developer")
+System_Ext(llvm_core, "LLVM Core", "Final LLVM IR + CodeGen target")
+System_Ext(flang_fe, "Flang", "Fortran frontend producing MLIR")
+
+System_Boundary(mlir_sys, "MLIR") {
+
+    Container(ir_lib, "mlir/lib/IR", "C++ Library",
+        "Core IR: MLIRContext, Operation, Region,\nBlock, Value, Attribute, Type, Location.\nAll ops are instances of Op<> template.")
+
+    Container(dialects, "mlir/lib/Dialect", "C++ Library",
+        "Builtin, Arith, Func, SCF, Affine, Linalg,\nVector, Tensor, Bufferization, GPU, SPIRV,\nLLVM dialect, async, cf, memref.")
+
+    Container(pass_lib, "mlir/lib/Pass", "C++ Library",
+        "PassManager, Pass, OperationPass<>.\nOpaque pass pipelines, nested\npassmanagers per operation type.")
+
+    Container(transforms, "mlir/lib/Transforms", "C++ Library",
+        "CSE, Inliner, Canonicalizer,\nSymbolDCE, ViewOpGraph,\nLoopFusion, Tiling, Bufferization.")
+
+    Container(conversion, "mlir/lib/Conversion", "C++ Library",
+        "Dialect-to-dialect lowering passes:\nAffineToStandard, LinalgToLoops,\nVectorToLLVM, SCFToControlFlow,\nGPUToROCDL/NVVM, StandardToLLVM.")
+
+    Container(interfaces, "mlir/lib/Interfaces", "C++ Library",
+        "CallInterfaces, CastInterfaces,\nControlFlowInterfaces, DataLayoutInterfaces,\nInferTypeOpInterface, SideEffectInterfaces.")
+
+    Container(tablegen_ml, "mlir/lib/TableGen", "Code Generator",
+        "ODS (Op Definition Spec): declarative op,\ntype, attribute definitions compiled\nto C++ via mlir-tblgen.")
+
+    Container(execution_engine, "mlir/lib/ExecutionEngine", "C++ Library",
+        "JIT execution of MLIR modules\nvia LLVM ORC JIT. Bridges MLIR\n→ native binary at runtime.")
+
+    Container(bytecode, "mlir/lib/Bytecode", "C++ Library",
+        "Compact binary serialisation of\nMLIR modules. Supports versioned\nformat for caching and distribution.")
+
+    Container(analysis_ml, "mlir/lib/Analysis", "C++ Library",
+        "SliceAnalysis, Liveness, DataFlow\nframework (sparse/dense), Dominance,\nCallGraph.")
+}
+
+Rel(user, ir_lib, "Builds ops via OpBuilder")
+Rel(user, pass_lib, "Runs pass pipelines")
+Rel(flang_fe, dialects, "Emits FIR → Fortran dialect")
+Rel(pass_lib, transforms, "Runs transformation passes")
+Rel(pass_lib, conversion, "Runs dialect conversion passes")
+Rel(dialects, interfaces, "Ops implement interfaces")
+Rel(dialects, tablegen_ml, "Generated from *.td ODS files")
+Rel(conversion, ir_lib, "Pattern rewrites on Operations")
+Rel(analysis_ml, ir_lib, "Walks IR for data-flow facts")
+Rel(execution_engine, llvm_core, "Lowers LLVM dialect → JIT")
+Rel(ir_lib, bytecode, "Serialises via bytecode writer")
+
+SHOW_LEGEND()
+@enduml

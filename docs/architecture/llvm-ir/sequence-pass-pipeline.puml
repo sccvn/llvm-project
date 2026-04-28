@@ -1,0 +1,67 @@
+@startuml sequence-llvm-pass-pipeline
+title LLVM New Pass Manager — Module Optimisation Pipeline
+
+participant "Tool\n(clang/opt)" as tool
+participant "PassBuilder" as pb
+participant "ModulePassManager" as mpm
+participant "AnalysisManager\n<Module>" as mam
+participant "CGSCCPassManager" as cgpm
+participant "AnalysisManager\n<CGSCC>" as cgam
+participant "FunctionPassManager" as fpm
+participant "AnalysisManager\n<Function>" as fam
+participant "Pass\n(e.g. InstCombine)" as pass
+
+tool -> pb : PassBuilder::buildPerModuleDefaultPipeline(OptLevel)
+activate pb
+pb -> mpm : add(InlinerPass)\nadd(GlobalDCE)\nadd(IPSCCPPass)
+pb -> mpm : add(createModuleToPostOrderCGSCCPassAdaptor(\n  CGSCCPassManager with FPM inside))
+pb --> tool : ModulePassManager
+deactivate pb
+
+tool -> mpm : run(Module, MAM)
+activate mpm
+
+mpm -> mam : getResult<CallGraphAnalysis>(Module)
+activate mam
+mam --> mpm : CallGraph&
+deactivate mam
+
+loop each SCC in post-order CallGraph
+    mpm -> cgpm : run(LazyCallGraph::SCC, CGAM)
+    activate cgpm
+    cgpm -> cgam : getResult<FunctionAnalysisManagerCGSCCProxy>()
+
+    loop each Function in SCC
+        cgpm -> fpm : run(Function, FAM)
+        activate fpm
+
+        fpm -> fam : getResult<DominatorTreeAnalysis>(F)
+        activate fam
+        fam --> fpm : DominatorTree&
+        deactivate fam
+
+        fpm -> fam : getResult<LoopAnalysis>(F)
+        activate fam
+        fam --> fpm : LoopInfo&
+        deactivate fam
+
+        fpm -> pass : run(Function, FAM)
+        activate pass
+        pass -> fam : getResult<MemorySSAAnalysis>(F)
+        pass -> pass : fold/combine instructions
+        pass --> fpm : PreservedAnalyses
+        deactivate pass
+
+        fpm -> fam : invalidate(F, PreservedAnalyses)
+        fpm --> cgpm : PreservedAnalyses
+        deactivate fpm
+    end
+
+    cgpm --> mpm : PreservedAnalyses
+    deactivate cgpm
+end
+
+mpm -> mam : invalidate(Module, PreservedAnalyses)
+mpm --> tool : PreservedAnalyses
+deactivate mpm
+@enduml

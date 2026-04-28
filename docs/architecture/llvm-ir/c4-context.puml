@@ -1,0 +1,31 @@
+@startuml llvm-ir-c4-context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+title LLVM Core — System Context Diagram
+
+Person(compiler_eng, "Compiler Engineer", "Develops or extends compiler\npasses and analyses")
+Person(language_dev, "Language Frontend Developer", "Writes Clang / Flang / Swift\nfrontend producing LLVM IR")
+Person(backend_dev, "Target Backend Developer", "Implements machine code\ngeneration for a new ISA")
+
+System(llvm_core, "LLVM Core", "Compiler infrastructure providing IR\ndefinition, pass manager, analyses,\ntransformations, and code generation")
+
+System_Ext(clang, "Clang", "C/C++/ObjC frontend —\nproduces LLVM IR from source")
+System_Ext(flang, "Flang", "Fortran frontend —\nproduces LLVM IR via MLIR lowering")
+System_Ext(mlir, "MLIR", "Multi-level IR framework;\nlowers dialects to LLVM IR")
+System_Ext(lld, "LLD", "Fast linker consuming\nobject files from LLVM MC")
+System_Ext(lldb, "LLDB", "Debugger consuming DWARF debug\ninfo embedded in object files")
+System_Ext(jit, "LLVM JIT (ORC)", "JIT execution engine layered\non top of LLVM core")
+
+Rel(clang, llvm_core, "Emits LLVM IR via IRBuilder")
+Rel(flang, llvm_core, "Lowers MLIR → LLVM IR")
+Rel(mlir, llvm_core, "Converts LLVM dialect → LLVM IR")
+Rel(llvm_core, lld, "Passes ELF/COFF/MachO object files")
+Rel(llvm_core, lldb, "Embeds DWARF metadata in objects")
+Rel(jit, llvm_core, "Calls LLVM JIT compilation APIs")
+
+Rel(compiler_eng, llvm_core, "Reads / writes pass code")
+Rel(language_dev, clang, "Extends AST & CodeGen")
+Rel(backend_dev, llvm_core, "Implements Target* classes")
+
+SHOW_LEGEND()
+@enduml

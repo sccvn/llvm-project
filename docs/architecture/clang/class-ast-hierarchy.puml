@@ -1,0 +1,179 @@
+@startuml class-clang-ast
+title Clang AST — Key Node Hierarchy (Simplified)
+
+skinparam classAttributeIconSize 0
+
+abstract class Decl {
+    # DeclKind : Kind
+    # Loc : SourceLocation
+    + getKind() : Kind
+    + getLoc() : SourceLocation
+    + getDeclContext() : DeclContext*
+    + {static} castFromDeclContext(DeclContext*) : Decl*
+}
+
+abstract class DeclContext {
+    + decls() : decl_range
+    + lookup(DeclarationName) : DeclContextLookupResult
+    + addDecl(Decl*)
+}
+
+class TranslationUnitDecl {
+    note: root of AST
+}
+
+class NamespaceDecl {
+    + isInline() : bool
+    + isAnonymousNamespace() : bool
+}
+
+class CXXRecordDecl {
+    - Bases : CXXBaseSpecifier[]
+    + bases() : base_class_range
+    + methods() : method_range
+    + isPolymorphic() : bool
+    + isAbstract() : bool
+}
+
+class FunctionDecl {
+    - Body : Stmt*
+    - Type : QualType
+    + getBody() : Stmt*
+    + getReturnType() : QualType
+    + isInlined() : bool
+    + isVirtualAsWritten() : bool
+}
+
+class VarDecl {
+    - Init : Expr*
+    - StorageClass : StorageClass
+    + getInit() : Expr*
+    + hasInit() : bool
+    + isLocalVarDecl() : bool
+}
+
+abstract class Stmt {
+    # StmtClass : StmtClass
+    + getStmtClass() : StmtClass
+    + children() : child_range
+    + getSourceRange() : SourceRange
+}
+
+abstract class Expr {
+    - ExprType : QualType
+    - ValueKind : ExprValueKind
+    + getType() : QualType const&
+    + isLValue() : bool
+    + isRValue() : bool
+    + EvaluateAsInt(APSInt&, ASTContext&) : bool
+}
+
+class CallExpr {
+    - Callee : Expr*
+    - Args : Expr*[]
+    + getCallee() : Expr*
+    + getNumArgs() : unsigned
+    + getArg(i) : Expr*
+    + getDirectCallee() : FunctionDecl*
+}
+
+class BinaryOperator {
+    - Opcode : BinaryOperatorKind
+    - LHS : Expr*
+    - RHS : Expr*
+    + getOpcode() : BinaryOperatorKind
+    + getLHS() : Expr*
+    + getRHS() : Expr*
+}
+
+class DeclRefExpr {
+    - Decl : ValueDecl*
+    + getDecl() : ValueDecl*
+    + getFoundDecl() : NamedDecl*
+}
+
+class CompoundStmt {
+    - Body : Stmt*[]
+    + body() : body_range
+    + size() : unsigned
+}
+
+class IfStmt {
+    - Cond : Expr*
+    - Then : Stmt*
+    - Else : Stmt*
+    + getCond() : Expr*
+    + getThen() : Stmt*
+    + getElse() : Stmt* (nullable)
+}
+
+class ForStmt {
+    - Init : Stmt*
+    - Cond : Expr*
+    - Inc : Expr*
+    - Body : Stmt*
+}
+
+class QualType {
+    - Value : llvm::PointerIntPair<Type*, 3>
+    + isConstQualified() : bool
+    + isVolatileQualified() : bool
+    + getTypePtr() : Type*
+    + getCanonicalType() : QualType
+}
+
+abstract class Type {
+    # TypeClass : TypeClass
+    + isPointerType() : bool
+    + isFunctionType() : bool
+    + getAs<T>() : T*
+    + getCanonicalTypeInternal() : QualType
+}
+
+class BuiltinType {
+    - Kind : Kind
+    + getKind() : Kind
+    note: void, bool, int, float...
+}
+
+class PointerType {
+    + getPointeeType() : QualType
+}
+
+class RecordType {
+    + getDecl() : RecordDecl*
+}
+
+Decl <|-- DeclContext
+Decl <|-- NamedDecl
+DeclContext <|-- TranslationUnitDecl
+DeclContext <|-- NamespaceDecl
+DeclContext <|-- CXXRecordDecl
+NamedDecl <|-- CXXRecordDecl
+NamedDecl <|-- FunctionDecl
+NamedDecl <|-- VarDecl
+DeclContext <|-- FunctionDecl
+Stmt <|-- Expr
+Expr <|-- CallExpr
+Expr <|-- BinaryOperator
+Expr <|-- DeclRefExpr
+Stmt <|-- CompoundStmt
+Stmt <|-- IfStmt
+Stmt <|-- ForStmt
+Type <|-- BuiltinType
+Type <|-- PointerType
+Type <|-- RecordType
+
+FunctionDecl "1" o-- "0..1" Stmt : body
+VarDecl "1" o-- "0..1" Expr : initializer
+CXXRecordDecl "1" *-- "0..*" FunctionDecl : methods
+QualType "1" --> "1" Type : wraps with qualifiers
+
+note right of Expr
+  All expressions carry a
+  QualType and value category
+  (lvalue/rvalue/xvalue).
+  Sema sets these during
+  semantic analysis.
+end note
+@enduml
